@@ -28,9 +28,9 @@ class CameraOverlayView(
     )
     private var selectedMode = 4
     private var zoomIndex = 1
-    private val zoomValues = listOf(0.5f, 1f, 2f, 3f)
+    private val zoomValues = listOf(1f, 2f, 3f)
     private var flashEnabled = false
-    private var liveEnabled = true
+    private var liveEnabled = false
     private var formatHeif = true
     private var downX = 0f
     private var downY = 0f
@@ -40,15 +40,15 @@ class CameraOverlayView(
 
     private val white = 0xFFFFFFFF.toInt()
     private val muted = 0xBFFFFFFF.toInt()
-    private val yellow = 0xFFFFD54A.toInt()
-    private val darkGlass = 0x99303030.toInt()
+    private val yellow = 0xFFFFD05A.toInt()
+    private val darkGlass = 0xCC303030.toInt()
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (width == 0 || height == 0) return
 
-        // Keep the Figma design proportions. Extra screen space is absorbed
-        // by the camera preview instead of stretching the controls.
+        // The Figma reference is 402 x 876. Scale it proportionally,
+        // keeping additional height available for the camera preview.
         scaleFactor = min(width / 402f, height / 876f)
         if (scaleFactor <= 0f) return
         val logicalWidth = width / scaleFactor
@@ -59,53 +59,51 @@ class CameraOverlayView(
         canvas.scale(scaleFactor, scaleFactor)
         canvas.translate(horizontalOffset, 0f)
 
-        // Top controls stay inset from the physical screen edges.
-        pill(canvas, 14f, 42f, 72f, 70f, darkGlass, 14f)
-        text(canvas, if (formatHeif) "HEIF·24" else "JPEG", 43f, 60f, 11f, white, true)
+        // Black top inset visible in the supplied Figma reference.
+        paint.color = android.graphics.Color.BLACK
+        canvas.drawRect(0f, 0f, 402f, 85f, paint)
 
-        pill(canvas, 258f, 42f, 388f, 72f, darkGlass, 16f)
-        drawFlash(canvas, 280f, 57f)
-        text(canvas, if (flashEnabled) "ON" else "AUTO", 300f, 61f, 10f, white, false)
-        drawLive(canvas, 349f, 57f)
-        text(canvas, if (liveEnabled) "LIVE" else "OFF", 371f, 61f, 10f, white, false)
+        // Top-left format badge and top-right flash / Live controls.
+        pill(canvas, 15f, 95f, 65f, 125f, darkGlass, 16f)
+        text(canvas, if (formatHeif) "HEIF·24" else "JPEG", 40f, 114f, 12f, white, true)
 
-        // Bottom controls are anchored to the available screen height.
-        val zoomY = logicalHeight - 232f
-        val zoomTextY = zoomY + 4f
-        val zoomCenters = listOf(135f, 179f, 223f, 267f)
+        pill(canvas, 290f, 95f, 390f, 125f, darkGlass, 18f)
+        drawFlash(canvas, 309f, 110f, flashEnabled)
+        drawLive(canvas, 350f, 110f, liveEnabled)
+
+        // Zoom selector, centered above the shutter.
+        val zoomY = logicalHeight - 217.5f
+        val zoomCenters = listOf(201f, 242f, 273f)
         zoomCenters.forEachIndexed { index, center ->
-            if (index == zoomIndex) circle(canvas, center, zoomY, 19f, 0xAAFFFFFF.toInt())
-            else circle(canvas, center, zoomY, 17f, 0x66303030.toInt())
-            text(canvas, zoomValues[index].toString() + "x", center, zoomTextY, 12f,
-                if (index == zoomIndex) 0xFF171717.toInt() else white, index == zoomIndex)
-        }
-
-        val shutterY = logicalHeight - 148f
-        circle(canvas, 201f, shutterY, 42f, white)
-        circle(canvas, 201f, shutterY, 35f, 0xFFFF3038.toInt())
-
-        circle(canvas, 105f, shutterY, 26f, 0xFF9BFF00.toInt())
-        text(canvas, "▣", 105f, shutterY + 7f, 21f, 0xFF202020.toInt(), true)
-
-        circle(canvas, 297f, shutterY, 26f, 0x99303030.toInt())
-        drawFlip(canvas, 297f, shutterY)
-
-        val railTop = logicalHeight - 86f
-        val railBottom = logicalHeight - 24f
-        pill(canvas, 24f, railTop, 378f, railBottom, 0xB51B1B1B.toInt(), 31f)
-
-        val visible = listOf(selectedMode - 1, selectedMode, selectedMode + 1)
-        val centers = listOf(122f, 201f, 280f)
-        visible.forEachIndexed { index, modeIndex ->
-            if (modeIndex in modes.indices) {
-                val active = modeIndex == selectedMode
-                text(
-                    canvas, modes[modeIndex], centers[index], railTop + 36f,
-                    if (active) 13f else 11f,
-                    if (active) yellow else muted, active
-                )
+            if (index == zoomIndex) {
+                circle(canvas, center, zoomY, 16f, 0x88909090.toInt())
+                text(canvas, "1x", center, zoomY + 5f, 14f, yellow, true)
+            } else {
+                text(canvas, zoomValues[index].toInt().toString(), center, zoomY + 5f, 14f, white, true)
             }
         }
+
+        // Main shutter and the six-dot control.
+        val shutterY = logicalHeight - 145f
+        circle(canvas, 202f, shutterY, 42f, 0xFF77716E.toInt())
+        circle(canvas, 202f, shutterY, 37f, 0xFFFF0808.toInt())
+
+        circle(canvas, 337f, shutterY, 25f, 0x88777777.toInt())
+        drawSixDots(canvas, 337f, shutterY)
+
+        // Gallery, mode selector, and camera switch occupy the bottom row.
+        val bottomY = logicalHeight - 52f
+        circle(canvas, 65f, bottomY, 25f, 0xFF39FF00.toInt())
+
+        pill(canvas, 94f, bottomY - 23f, 308f, bottomY + 24f, 0xCC171717.toInt(), 25f)
+        pill(canvas, 159f, bottomY - 23f, 245f, bottomY + 24f, 0xFF292929.toInt(), 25f)
+
+        text(canvas, "VIDEO", 123f, bottomY + 6f, 15f, muted, true)
+        text(canvas, "FOTO", 202f, bottomY + 6f, 16f, yellow, true)
+        text(canvas, "POTRET", 281f, bottomY + 6f, 15f, muted, true)
+
+        circle(canvas, 337f, bottomY, 25f, 0xCC333333.toInt())
+        drawFlip(canvas, 337f, bottomY)
 
         canvas.restoreToCount(save)
     }
@@ -114,9 +112,9 @@ class CameraOverlayView(
         if (width == 0 || height == 0 || scaleFactor <= 0f) return false
         val x = event.x / scaleFactor - horizontalOffset
         val y = event.y / scaleFactor
-        val zoomY = logicalHeight - 232f
-        val shutterY = logicalHeight - 148f
-        val railTop = logicalHeight - 86f
+        val zoomY = logicalHeight - 217.5f
+        val shutterY = logicalHeight - 145f
+        val bottomY = logicalHeight - 52f
 
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
@@ -126,42 +124,42 @@ class CameraOverlayView(
             }
             MotionEvent.ACTION_UP -> {
                 val dx = x - downX
-                if (abs(dx) > 35f && downY >= railTop - 10f) {
+                if (abs(dx) > 30f && downY >= bottomY - 25f) {
                     selectedMode = (selectedMode + if (dx < 0) 1 else modes.size - 1) % modes.size
                     invalidate()
                     return true
                 }
                 when {
-                    y in 35f..85f && x < 90f -> {
+                    y in 90f..132f && x < 75f -> {
                         formatHeif = !formatHeif
                         invalidate()
                     }
-                    y in 35f..85f && x in 250f..320f -> {
+                    y in 90f..132f && x in 290f..330f -> {
                         flashEnabled = !flashEnabled
                         listener.onTorchChanged(flashEnabled)
                         invalidate()
                     }
-                    y in 35f..85f && x >= 320f -> {
+                    y in 90f..132f && x >= 330f -> {
                         liveEnabled = !liveEnabled
                         invalidate()
                     }
-                    abs(y - zoomY) <= 35f && x in 105f..295f -> {
+                    abs(y - zoomY) <= 28f && x in 180f..290f -> {
                         zoomIndex = when {
-                            x < 157f -> 0
-                            x < 201f -> 1
-                            x < 245f -> 2
-                            else -> 3
+                            x < 221f -> 0
+                            x < 258f -> 1
+                            else -> 2
                         }
                         listener.onZoom(zoomValues[zoomIndex])
                         invalidate()
                     }
-                    abs(y - shutterY) <= 48f && x in 150f..252f -> listener.onCapture()
-                    abs(y - shutterY) <= 48f && x > 265f -> listener.onSwitchCamera()
-                    y >= railTop && x in 70f..330f -> {
+                    abs(y - shutterY) <= 46f && x in 155f..250f -> listener.onCapture()
+                    abs(y - shutterY) <= 32f && x in 305f..370f -> invalidate()
+                    abs(y - bottomY) <= 30f && x in 310f..365f -> listener.onSwitchCamera()
+                    abs(y - bottomY) <= 30f && x in 90f..310f -> {
                         selectedMode = when {
-                            x < 160f -> (selectedMode - 1 + modes.size) % modes.size
-                            x > 242f -> (selectedMode + 1) % modes.size
-                            else -> selectedMode
+                            x < 160f -> 3
+                            x < 245f -> 4
+                            else -> 5
                         }
                         invalidate()
                     }
@@ -191,31 +189,48 @@ class CameraOverlayView(
         c.drawCircle(x, y, radius, paint)
     }
 
-    private fun drawFlash(c: Canvas, x: Float, y: Float) {
+    private fun drawFlash(c: Canvas, x: Float, y: Float, enabled: Boolean) {
         paint.color = white
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 2f
         c.drawLine(x - 5, y - 10, x + 2, y - 1, paint)
         c.drawLine(x + 2, y - 1, x - 2, y - 1, paint)
         c.drawLine(x - 2, y - 1, x + 4, y + 10, paint)
+        if (!enabled) c.drawLine(x - 10, y - 12, x + 10, y + 12, paint)
         paint.style = Paint.Style.FILL
     }
 
-    private fun drawLive(c: Canvas, x: Float, y: Float) {
+    private fun drawLive(c: Canvas, x: Float, y: Float, enabled: Boolean) {
         paint.color = white
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1.8f
         c.drawCircle(x, y, 7f, paint)
         c.drawCircle(x, y, 3f, paint)
+        for (i in 0..7) {
+            val angle = Math.toRadians(i * 45.0)
+            val sx = x + kotlin.math.cos(angle).toFloat() * 10f
+            val sy = y + kotlin.math.sin(angle).toFloat() * 10f
+            c.drawLine(sx, sy, x + kotlin.math.cos(angle).toFloat() * 12f, y + kotlin.math.sin(angle).toFloat() * 12f, paint)
+        }
+        if (!enabled) c.drawLine(x - 11f, y - 12f, x + 11f, y + 12f, paint)
         paint.style = Paint.Style.FILL
+    }
+
+    private fun drawSixDots(c: Canvas, x: Float, y: Float) {
+        paint.color = white
+        for (row in -1..1) for (col in -1..1) {
+            if (row == 0 && col == 0) continue
+            c.drawCircle(x + col * 7f, y + row * 7f, 2.8f, paint)
+        }
+        c.drawCircle(x, y, 2.8f, paint)
     }
 
     private fun drawFlip(c: Canvas, x: Float, y: Float) {
         paint.color = white
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 2f
-        c.drawArc(x - 10, y - 9, x + 10, y + 9, 205f, 140f, false, paint)
-        c.drawArc(x - 10, y - 9, x + 10, y + 9, 25f, 140f, false, paint)
+        c.drawArc(x - 11, y - 9, x + 11, y + 9, 205f, 140f, false, paint)
+        c.drawArc(x - 11, y - 9, x + 11, y + 9, 25f, 140f, false, paint)
         paint.style = Paint.Style.FILL
     }
 }
