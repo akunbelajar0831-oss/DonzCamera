@@ -6,6 +6,8 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
+import kotlin.math.abs
+import kotlin.math.min
 
 class CameraOverlayView(
     context: Context,
@@ -32,6 +34,9 @@ class CameraOverlayView(
     private var formatHeif = true
     private var downX = 0f
     private var downY = 0f
+    private var scaleFactor = 1f
+    private var horizontalOffset = 0f
+    private var logicalHeight = 876f
 
     private val white = 0xFFFFFFFF.toInt()
     private val muted = 0xBFFFFFFF.toInt()
@@ -40,11 +45,22 @@ class CameraOverlayView(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val save = canvas.save()
-        canvas.scale(width / 402f, height / 876f)
+        if (width == 0 || height == 0) return
 
-        // Format and top controls
-        pill(canvas, 14f, 42f, 58f, 70f, darkGlass, 14f)
+        // Keep the Figma design proportions. Extra screen space is absorbed
+        // by the camera preview instead of stretching the controls.
+        scaleFactor = min(width / 402f, height / 876f)
+        if (scaleFactor <= 0f) return
+        val logicalWidth = width / scaleFactor
+        logicalHeight = height / scaleFactor
+        horizontalOffset = (logicalWidth - 402f) / 2f
+
+        val save = canvas.save()
+        canvas.scale(scaleFactor, scaleFactor)
+        canvas.translate(horizontalOffset, 0f)
+
+        // Top controls stay inset from the physical screen edges.
+        pill(canvas, 14f, 42f, 72f, 70f, darkGlass, 14f)
         text(canvas, if (formatHeif) "HEIF·24" else "JPEG", 43f, 60f, 11f, white, true)
 
         pill(canvas, 258f, 42f, 388f, 72f, darkGlass, 16f)
@@ -53,27 +69,30 @@ class CameraOverlayView(
         drawLive(canvas, 349f, 57f)
         text(canvas, if (liveEnabled) "LIVE" else "OFF", 371f, 61f, 10f, white, false)
 
-        // Zoom choices
+        // Bottom controls are anchored to the available screen height.
+        val zoomY = logicalHeight - 232f
+        val zoomTextY = zoomY + 4f
         val zoomCenters = listOf(135f, 179f, 223f, 267f)
         zoomCenters.forEachIndexed { index, center ->
-            if (index == zoomIndex) circle(canvas, center, 644f, 19f, 0xAAFFFFFF.toInt())
-            else circle(canvas, center, 644f, 17f, 0x66303030.toInt())
-            text(canvas, zoomValues[index].toString() + "x", center, 648f, 12f,
+            if (index == zoomIndex) circle(canvas, center, zoomY, 19f, 0xAAFFFFFF.toInt())
+            else circle(canvas, center, zoomY, 17f, 0x66303030.toInt())
+            text(canvas, zoomValues[index].toString() + "x", center, zoomTextY, 12f,
                 if (index == zoomIndex) 0xFF171717.toInt() else white, index == zoomIndex)
         }
 
-        // Main shutter and side controls
-        circle(canvas, 201f, 728f, 42f, white)
-        circle(canvas, 201f, 728f, 35f, 0xFFFF3038.toInt())
+        val shutterY = logicalHeight - 148f
+        circle(canvas, 201f, shutterY, 42f, white)
+        circle(canvas, 201f, shutterY, 35f, 0xFFFF3038.toInt())
 
-        circle(canvas, 105f, 728f, 26f, 0xFF9BFF00.toInt())
-        text(canvas, "▣", 105f, 735f, 21f, 0xFF202020.toInt(), true)
+        circle(canvas, 105f, shutterY, 26f, 0xFF9BFF00.toInt())
+        text(canvas, "▣", 105f, shutterY + 7f, 21f, 0xFF202020.toInt(), true)
 
-        circle(canvas, 297f, 728f, 26f, 0x99303030.toInt())
-        drawFlip(canvas, 297f, 728f)
+        circle(canvas, 297f, shutterY, 26f, 0x99303030.toInt())
+        drawFlip(canvas, 297f, shutterY)
 
-        // Bottom glass mode rail
-        pill(canvas, 24f, 790f, 378f, 852f, 0xB51B1B1B.toInt(), 31f)
+        val railTop = logicalHeight - 86f
+        val railBottom = logicalHeight - 24f
+        pill(canvas, 24f, railTop, 378f, railBottom, 0xB51B1B1B.toInt(), 31f)
 
         val visible = listOf(selectedMode - 1, selectedMode, selectedMode + 1)
         val centers = listOf(122f, 201f, 280f)
@@ -81,7 +100,7 @@ class CameraOverlayView(
             if (modeIndex in modes.indices) {
                 val active = modeIndex == selectedMode
                 text(
-                    canvas, modes[modeIndex], centers[index], 826f,
+                    canvas, modes[modeIndex], centers[index], railTop + 36f,
                     if (active) 13f else 11f,
                     if (active) yellow else muted, active
                 )
@@ -92,8 +111,13 @@ class CameraOverlayView(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        val x = event.x * 402f / width
-        val y = event.y * 876f / height
+        if (width == 0 || height == 0 || scaleFactor <= 0f) return false
+        val x = event.x / scaleFactor - horizontalOffset
+        val y = event.y / scaleFactor
+        val zoomY = logicalHeight - 232f
+        val shutterY = logicalHeight - 148f
+        val railTop = logicalHeight - 86f
+
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
                 downX = x
@@ -102,7 +126,7 @@ class CameraOverlayView(
             }
             MotionEvent.ACTION_UP -> {
                 val dx = x - downX
-                if (kotlin.math.abs(dx) > 35f && downY > 760f) {
+                if (abs(dx) > 35f && downY >= railTop - 10f) {
                     selectedMode = (selectedMode + if (dx < 0) 1 else modes.size - 1) % modes.size
                     invalidate()
                     return true
@@ -121,7 +145,7 @@ class CameraOverlayView(
                         liveEnabled = !liveEnabled
                         invalidate()
                     }
-                    y in 615f..675f && x in 105f..295f -> {
+                    abs(y - zoomY) <= 35f && x in 105f..295f -> {
                         zoomIndex = when {
                             x < 157f -> 0
                             x < 201f -> 1
@@ -131,18 +155,16 @@ class CameraOverlayView(
                         listener.onZoom(zoomValues[zoomIndex])
                         invalidate()
                     }
-                    y in 680f..775f && x in 150f..252f -> listener.onCapture()
-                    y in 680f..775f && x > 265f -> listener.onSwitchCamera()
-                    y >= 780f && x in 70f..330f -> {
-                        val newIndex = when {
+                    abs(y - shutterY) <= 48f && x in 150f..252f -> listener.onCapture()
+                    abs(y - shutterY) <= 48f && x > 265f -> listener.onSwitchCamera()
+                    y >= railTop && x in 70f..330f -> {
+                        selectedMode = when {
                             x < 160f -> (selectedMode - 1 + modes.size) % modes.size
                             x > 242f -> (selectedMode + 1) % modes.size
                             else -> selectedMode
                         }
-                        selectedMode = newIndex
                         invalidate()
                     }
-                    y >= 780f && x > 330f -> listener.onSwitchCamera()
                 }
                 return true
             }
@@ -186,13 +208,6 @@ class CameraOverlayView(
         c.drawCircle(x, y, 7f, paint)
         c.drawCircle(x, y, 3f, paint)
         paint.style = Paint.Style.FILL
-    }
-
-    private fun drawGrid(c: Canvas, x: Float, y: Float) {
-        paint.color = white
-        for (row in -1..1) for (col in -1..1) {
-            c.drawCircle(x + col * 7f, y + row * 7f, 2f, paint)
-        }
     }
 
     private fun drawFlip(c: Canvas, x: Float, y: Float) {
