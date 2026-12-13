@@ -2,7 +2,7 @@ name: Build DonzCamera APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "donzcamera-figma-ui" ]
   workflow_dispatch:
 
 jobs:
