@@ -27,7 +27,7 @@ class CameraOverlayView(
         "VIDEO", "FOTO", "POTRET", "PANO"
     )
     private var selectedMode = 4
-    private var zoomIndex = 1
+    private var zoomIndex = 0
     private val zoomValues = listOf(1f, 2f, 3f)
     private var flashEnabled = false
     private var liveEnabled = false
@@ -96,11 +96,18 @@ class CameraOverlayView(
         circle(canvas, 65f, bottomY, 25f, 0xFF39FF00.toInt())
 
         pill(canvas, 94f, bottomY - 23f, 308f, bottomY + 24f, 0xCC171717.toInt(), 25f)
-        pill(canvas, 159f, bottomY - 23f, 245f, bottomY + 24f, 0xFF292929.toInt(), 25f)
+        val activeLabel = modes[selectedMode]
+        paint.textSize = 16f
+        paint.typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+        val activeWidth = (paint.measureText(activeLabel) + 34f).coerceIn(72f, 150f)
+        pill(canvas, 202f - activeWidth / 2f, bottomY - 23f,
+            202f + activeWidth / 2f, bottomY + 24f, 0xFF292929.toInt(), 25f)
 
-        text(canvas, "VIDEO", 123f, bottomY + 6f, 15f, muted, true)
-        text(canvas, "FOTO", 202f, bottomY + 6f, 16f, yellow, true)
-        text(canvas, "POTRET", 281f, bottomY + 6f, 15f, muted, true)
+        val leftIndex = (selectedMode - 1 + modes.size) % modes.size
+        val rightIndex = (selectedMode + 1) % modes.size
+        text(canvas, modes[leftIndex], 123f, bottomY + 6f, 13f, muted, true)
+        text(canvas, activeLabel, 202f, bottomY + 6f, 16f, yellow, true)
+        text(canvas, modes[rightIndex], 281f, bottomY + 6f, 13f, muted, true)
 
         circle(canvas, 337f, bottomY, 25f, 0xCC333333.toInt())
         drawFlip(canvas, 337f, bottomY)
