@@ -53,22 +53,27 @@ class CameraOverlayView(
         drawLive(canvas, 349f, 57f)
         text(canvas, if (liveEnabled) "LIVE" else "OFF", 371f, 61f, 10f, white, false)
 
-        // Zoom selector
-        circle(canvas, 201f, 644f, 22f, 0x99303030.toInt())
-        text(canvas, zoomValues[zoomIndex].toString() + "x", 201f, 648f, 13f, white, true)
+        // Zoom choices
+        val zoomCenters = listOf(135f, 179f, 223f, 267f)
+        zoomCenters.forEachIndexed { index, center ->
+            if (index == zoomIndex) circle(canvas, center, 644f, 19f, 0xAAFFFFFF.toInt())
+            else circle(canvas, center, 17f, 0x66303030.toInt())
+            text(canvas, zoomValues[index].toString() + "x", center, 648f, 12f,
+                if (index == zoomIndex) 0xFF171717.toInt() else white, index == zoomIndex)
+        }
 
-        // Main shutter
+        // Main shutter and side controls
         circle(canvas, 201f, 728f, 42f, white)
         circle(canvas, 201f, 728f, 35f, 0xFFFF3038.toInt())
 
-        // Quick controls
-        circle(canvas, 334f, 728f, 27f, 0x99303030.toInt())
-        drawGrid(canvas, 334f, 728f)
+        circle(canvas, 105f, 728f, 26f, 0xFF9BFF00.toInt())
+        text(canvas, "▣", 105f, 735f, 21f, 0xFF202020.toInt(), true)
+
+        circle(canvas, 297f, 728f, 26f, 0x99303030.toInt())
+        drawFlip(canvas, 297f, 728f)
 
         // Bottom glass mode rail
         pill(canvas, 24f, 790f, 378f, 852f, 0xB51B1B1B.toInt(), 31f)
-        circle(canvas, 36f, 821f, 22f, 0xFF9BFF00.toInt())
-        text(canvas, "▣", 36f, 827f, 19f, 0xFF202020.toInt(), true)
 
         val visible = listOf(selectedMode - 1, selectedMode, selectedMode + 1)
         val centers = listOf(122f, 201f, 280f)
@@ -82,8 +87,6 @@ class CameraOverlayView(
                 )
             }
         }
-        circle(canvas, 366f, 821f, 21f, 0x66303030)
-        drawFlip(canvas, 366f, 821f)
 
         canvas.restoreToCount(save)
     }
@@ -100,8 +103,7 @@ class CameraOverlayView(
             MotionEvent.ACTION_UP -> {
                 val dx = x - downX
                 if (kotlin.math.abs(dx) > 35f && downY > 760f) {
-                    selectedMode = (selectedMode + if (dx < 0) 1 else -1 + modes.size) % modes.size
-                    selectedMode = (selectedMode + modes.size) % modes.size
+                    selectedMode = (selectedMode + if (dx < 0) 1 else modes.size - 1) % modes.size
                     invalidate()
                     return true
                 }
@@ -119,13 +121,18 @@ class CameraOverlayView(
                         liveEnabled = !liveEnabled
                         invalidate()
                     }
-                    y in 610f..680f && x in 155f..247f -> {
-                        zoomIndex = (zoomIndex + 1) % zoomValues.size
+                    y in 615f..675f && x in 105f..295f -> {
+                        zoomIndex = when {
+                            x < 157f -> 0
+                            x < 201f -> 1
+                            x < 245f -> 2
+                            else -> 3
+                        }
                         listener.onZoom(zoomValues[zoomIndex])
                         invalidate()
                     }
-                    y in 680f..775f && x in 145f..257f -> listener.onCapture()
-                    y in 680f..775f && x > 295f -> listener.onSwitchCamera()
+                    y in 680f..775f && x in 150f..252f -> listener.onCapture()
+                    y in 680f..775f && x > 265f -> listener.onSwitchCamera()
                     y >= 780f && x in 70f..330f -> {
                         val newIndex = when {
                             x < 160f -> (selectedMode - 1 + modes.size) % modes.size
