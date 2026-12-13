@@ -57,7 +57,7 @@ class CameraOverlayView(
         val zoomCenters = listOf(135f, 179f, 223f, 267f)
         zoomCenters.forEachIndexed { index, center ->
             if (index == zoomIndex) circle(canvas, center, 644f, 19f, 0xAAFFFFFF.toInt())
-            else circle(canvas, center, 17f, 0x66303030.toInt())
+            else circle(canvas, center, 644f, 17f, 0x66303030.toInt())
             text(canvas, zoomValues[index].toString() + "x", center, 648f, 12f,
                 if (index == zoomIndex) 0xFF171717.toInt() else white, index == zoomIndex)
         }
